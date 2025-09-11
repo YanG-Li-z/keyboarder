@@ -1,13 +1,16 @@
+import base64
 import re
 import threading
 import time
 import tkinter as tk
+from io import BytesIO
 from tkinter import ttk
 import psutil
 import win32gui
 import win32process
 from keyboard_conf import keyboard_record
 import keyboard as keyb
+from PIL import Image, ImageTk
 
 
 class AdjustableTextBox:
@@ -19,6 +22,7 @@ class AdjustableTextBox:
         self.root.title("")
         self.root.geometry("300x500")
         self.root.attributes('-alpha', 0.9)  # 初始透明度
+        self.set_base64_logo()
         self.search_var = tk.StringVar()
         # 创建控件变量
         self.alpha_var = tk.DoubleVar(value=0.9)
@@ -72,6 +76,27 @@ class AdjustableTextBox:
         control_frame.columnconfigure(0, weight=1)
         control_frame.columnconfigure(1, weight=1)
         control_frame.columnconfigure(2, weight=1)
+
+    def set_base64_logo(self):
+        base64_string = """
+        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
+        """
+        base64_string = base64_string.strip().replace('\n', '').replace('\r', '').replace(' ', '')
+
+        # 解码base64
+        image_data = base64.b64decode(base64_string)
+
+        # 创建内存中的图片
+        image = Image.open(BytesIO(image_data))
+
+        # 转换为tkinter PhotoImage
+        photo = ImageTk.PhotoImage(image)
+
+        # 设置图标
+        self.root.iconphoto(True, photo)
+
+        # 保存引用防止被垃圾回收
+        self.root.icon_image = photo
 
     def change_alpha(self, event):
         """调整透明度"""
@@ -136,6 +161,7 @@ class AdjustableTextBox:
     def off_search_focus(self, event):
         """处理搜索框失去焦点事件"""
         self.pos_flag = True
+
     def top_func(self):
         """置顶功能"""
         self.root.attributes('-topmost', True)
@@ -145,6 +171,7 @@ class AdjustableTextBox:
         """取消置顶功能"""
         self.root.attributes('-topmost', False)
         self.top_button.config(text="置顶", command=self.top_func)
+
     def focus_monitor(self):
         """监听窗口焦点"""
         last_hwnd = None
